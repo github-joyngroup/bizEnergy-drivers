@@ -1,0 +1,29 @@
+# docker-compose.example.yml — Run a driver with local development services
+# Copy to docker-compose.yml and update environment variables
+
+services:
+  skeleton-driver:
+    build:
+      context: .
+      dockerfile: examples/SkeletonDriver/Dockerfile
+    environment:
+      - Driver__SiteId=YOUR_SITE_ID
+      - Driver__DriverId=skeleton-driver
+      - Driver__ApiKey=YOUR_API_KEY
+      - Driver__CloudUrl=https://your-bizenergy-instance.com
+      - Driver__PollIntervalMs=5000
+    restart: unless-stopped
+
+  ocpp-simulator:
+    build:
+      context: .
+      dockerfile: examples/SkeletonDriver/Dockerfile
+    environment:
+      - Driver__SiteId=YOUR_SITE_ID
+      - Driver__DriverId=ocpp-simulator
+      - Driver__ApiKey=YOUR_API_KEY
+      - Driver__CloudUrl=https://your-bizenergy-instance.com
+      - Driver__PollIntervalMs=5000
+    restart: unless-stopped
+    profiles:
+      - simulator

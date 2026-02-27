@@ -1,0 +1,129 @@
+# BizEnergy Driver SDK — Cursor Rules
+
+## Project
+
+Open-source .NET 9 SDK for building edge device drivers for the BizEnergy energy management platform. Drivers translate hardware protocols (Modbus, RS-485, TCP, etc.) into OCPP 1.6 messages and connect to the cloud via SignalR.
+
+## Code Style
+
+- C# 13 / .NET 9
+- Use `sealed record` for immutable data models
+- Use `sealed class` for implementation classes when inheritance is not needed
+- Nullable reference types enabled everywhere
+- All async methods return `Task` or `Task<T>` — never `.Result` or `.Wait()`
+- Structured logging via `ILogger<T>` — never `Console.WriteLine` in production code
+- XML doc comments (`/// <summary>`) on all public API surface
+- Prefer `switch` expressions over `if/else if` chains for action dispatch
+- Use `CancellationToken` on every async method
+
+## Architecture Rules
+
+### DriverBase
+- `DriverBase` extends `BackgroundService`
+- Three abstract methods must be implemented by every driver: `InitializeAsync`, `HandleOcppCallAsync`, `HandleVendorCommandAsync`
+- Virtual methods provide defaults: `RunPollingLoopAsync`, `OnConnectedAsync`, `OnDisconnectedAsync`, `HandleManagementAsync`
+- Helpers for sending: `SendOcppCallAsync`, `SendOcppCallResultAsync`, `SendVendorResponseAsync`
+- `ExecuteAsync` is `sealed` — do not override it
+
+### Channels
+- `Channel.Ocpp` — OCPP 1.6 frames
+- `Channel.Vendor` — vendor-specific commands
+- `Channel.Management` — infrastructure management (health, discovery, OTA)
+
+### Transport
+- `IDriverTransport` is the abstraction — use it for mock injection in tests
+- `SignalRDriverTransport` is the production implementation
+- Auth via HTTP headers: `X-Api-Key`, `X-Driver-Id`, `X-Site-Id`
+
+## Security (CRITICAL)
+
+This is a public repository. **Never** add:
+
+- API keys, passwords, or secrets of any kind
+- Connection strings containing credentials
+- Internal production URLs
+- Hardware serial numbers from production systems
+- Private IP addresses (192.168.x.x, 10.x.x.x) without clear example context
+- Windows user paths (C:\Users\...)
+- JWT signing keys or OAuth secrets
+
+Always use placeholders:
+- `YOUR_SITE_ID`, `YOUR_API_KEY`, `YOUR_DRIVER_ID`
+- `https://your-bizenergy-instance.com`
+
+Run `./scripts/sanitize-check.sh` before committing.
+
+## File Patterns
+
+### SDK files: `src/BizEnergy.Driver.Sdk/`
+- Pure library code
+- No `Program.cs` or host setup
+- No hardcoded configuration values
+- All configuration via `DriverOptions`
+
+### Example drivers: `examples/`
+- Each example is a complete .NET console application
+- Include `Program.cs`, `appsettings.json` (with placeholders), `Dockerfile`, `.env.example`
+- Must build with `dotnet build`
+- Comments explaining each section
+
+### Tests: `tests/`
+- XUnit + FluentAssertions
+- Use `MockDriverTransport` for all transport interactions
+- Test abstract method implementations, not DriverBase internals
+- Every example driver should have at least a smoke test
+
+### Documentation: `docs/`
+- Markdown only
+- Code examples must be syntactically correct C#
+- All configuration examples use placeholder values
+
+## Common Patterns
+
+### Action dispatch in HandleOcppCallAsync
+```csharp
+return call.Action switch
+{
+    OcppActions.RemoteStartTransaction => await HandleRemoteStartAsync(call, ct),
+    OcppActions.Reset => await HandleResetAsync(call, ct),
+    _ => OcppFrame.FromCallResult(new OcppCallResult(call.UniqueId, new { status = "NotImplemented" }))
+};
+```
+
+### Vendor command dispatch
+```csharp
+return cmd.Command switch
+{
+    "CommandName" => await HandleCommandAsync(cmd, ct),
+    _ => VendorResponse.Fail(cmd.Command, $"Unknown command: {cmd.Command}")
+};
+```
+
+### Poll loop
+```csharp
+while (!ct.IsCancellationRequested)
+{
+    try { await PollAsync(ct); }
+    catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+    catch (Exception ex) { _log.LogError(ex, "Poll failed"); }
+    await Task.Delay(Options.PollIntervalMs, ct);
+}
+```
+
+### Management response
+```csharp
+return ManagementResponse.Success(req.Action, new { data = "..." });
+return ManagementResponse.Failed(req.Action, "Error description");
+```
+
+## Build Commands
+
+```bash
+dotnet build src/BizEnergy.Driver.Sdk/
+dotnet test tests/BizEnergy.Driver.Sdk.Tests/
+./scripts/sanitize-check.sh
+```
+
+## License
+
+Apache 2.0. All contributions must be Apache 2.0 compatible.

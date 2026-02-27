@@ -1,0 +1,132 @@
+# BizEnergy Driver SDK
+
+> Build custom charger, meter, and inverter drivers for the BizEnergy energy management platform.
+
+## What This Is
+
+A .NET 9 SDK for building edge device drivers that run on gateway hardware (Raspberry Pi, industrial PCs, embedded Linux). Drivers translate hardware protocols (Modbus, RS-485, TCP) into OCPP 1.6 messages and connect to the BizEnergy cloud via SignalR.
+
+NuGet package: `BizEnergy.Driver.Sdk`
+
+## Quick Start
+
+```bash
+dotnet new console -n MyDriver && cd MyDriver
+dotnet add package BizEnergy.Driver.Sdk
+```
+
+Implement `DriverBase`, call `Host.CreateDefaultBuilder(args).UseDriverSdk<MyDriver>()`, configure with `appsettings.json`.
+
+See `examples/SkeletonDriver/` for a complete minimal example.
+
+## Core Abstractions
+
+```
+DriverBase (extends BackgroundService)
+  ├── abstract InitializeAsync(ct)           → connect to hardware
+  ├── abstract HandleOcppCallAsync(call, ct) → handle cloud OCPP commands
+  ├── abstract HandleVendorCommandAsync(cmd, ct) → handle vendor commands
+  ├── virtual  RunPollingLoopAsync(ct)       → periodic hardware polling
+  ├── virtual  OnConnectedAsync(ct)          → fires on cloud connect
+  ├── virtual  HandleManagementAsync(req,ct) → management actions (default provided)
+  ├── helper   SendOcppCallAsync(action, payload, ct)
+  ├── helper   SendOcppCallResultAsync(uniqueId, payload, ct)
+  └── helper   SendVendorResponseAsync(correlationId, response, ct)
+```
+
+## Message Channels
+
+Three logical channels over one SignalR connection:
+
+| Channel | Purpose | Driver Handles |
+|---------|---------|---------------|
+| `Ocpp` | OCPP 1.6 messages | `HandleOcppCallAsync` |
+| `Vendor` | Vendor-specific commands | `HandleVendorCommandAsync` |
+| `Management` | Health, discovery, OTA | `HandleManagementAsync` (default impl) |
+
+## Configuration (DriverOptions)
+
+```json
+{
+  "Driver": {
+    "SiteId": "YOUR_SITE_ID",
+    "DriverId": "YOUR_DRIVER_ID",
+    "ApiKey": "YOUR_API_KEY",
+    "CloudUrl": "https://your-bizenergy-instance.com",
+    "HubPath": "/hubs/driver",
+    "UpdateHubPath": "/hubs/updates",
+    "PollIntervalMs": 5000
+  }
+}
+```
+
+## Transport
+
+- SignalR with HTTP Long Polling (firewall-friendly)
+- Auth via headers: `X-Api-Key`, `X-Driver-Id`, `X-Site-Id`
+- Auto-reconnect: exponential backoff 1s → 60s
+- Re-registers after reconnect
+
+## OTA Updates
+
+Cloud sends `PrepareUpdate` → driver downloads ZIP, verifies SHA256, backs up current binaries, extracts, exits → systemd/Docker restarts → driver confirms or rolls back automatically.
+
+## OCPP Actions (constants in `OcppActions`)
+
+Driver → Cloud: `BootNotification`, `Heartbeat`, `StatusNotification`, `MeterValues`, `Authorize`, `StartTransaction`, `StopTransaction`, `DataTransfer`
+
+Cloud → Driver: `RemoteStartTransaction`, `RemoteStopTransaction`, `SetChargingProfile`, `ClearChargingProfile`, `Reset`, `ChangeConfiguration`, `GetConfiguration`
+
+## Management Actions (constants in `ManagementActions`)
+
+`DiscoverChargers`, `ScanBus`, `RegisterCharger`, `UnregisterCharger`, `EnableCharger`, `DisableCharger`, `GetDriverStatus`, `ConfigureDriver`, `Heartbeat`, `PrepareUpdate`, `UpdateStatus`, `GetLogs`
+
+## Key Files
+
+```
+src/BizEnergy.Driver.Sdk/
+  Base/DriverBase.cs              → abstract base class
+  Base/DriverOptions.cs           → configuration model
+  Base/DriverHostExtensions.cs    → UseDriverSdk<T>() DI helper
+  Envelope/DriverEnvelope.cs      → message wrapper
+  Envelope/Channel.cs             → Ocpp | Vendor | Management
+  Transport/SignalRDriverTransport.cs → SignalR implementation
+  Ocpp/OcppActions.cs             → action name constants
+  Ocpp/OcppFrame.cs               → OCPP frame union type
+  Management/ManagementActions.cs → management action constants
+  Update/UpdateAgent.cs           → OTA update executor
+examples/
+  SkeletonDriver/                 → minimal template
+  OcppSimulator/                  → fake OCPP data for testing
+  ModbusMeterDriver/              → real Modbus integration example
+docs/
+  getting-started.md
+  architecture.md
+  driver-development-guide.md
+  ocpp-reference.md
+  vendor-extensions.md
+  management-channel.md
+  transport.md
+  ota-updates.md
+  configuration.md
+  deployment.md
+  troubleshooting.md
+```
+
+## Lifecycle
+
+1. `InitializeAsync` → hardware connect (throw = OTA rollback if post-update)
+2. Connect to SignalR hub, register driver
+3. `OnConnectedAsync` fires → send BootNotification
+4. `RunPollingLoopAsync` → perpetual poll loop
+5. Messages routed to `HandleOcppCallAsync` / `HandleVendorCommandAsync` / `HandleManagementAsync`
+
+## Dependencies
+
+- `Microsoft.Extensions.Hosting` 9.x
+- `Microsoft.AspNetCore.SignalR.Client` 9.x
+- No proprietary or cloud dependencies
+
+## License
+
+Apache 2.0

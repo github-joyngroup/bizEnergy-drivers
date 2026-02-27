@@ -1,0 +1,52 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Build
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# Test Results
+TestResults/
+coverage/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Secrets (NEVER commit)
+*.pem
+*.key
+*.pfx
+*.p12
+credentials.*
+secrets.*
