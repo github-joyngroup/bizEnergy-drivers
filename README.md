@@ -85,11 +85,26 @@ dotnet test
 
 ## Examples
 
+### Getting Started
+
 | Example | Description |
 |---------|-------------|
 | [SkeletonDriver](examples/SkeletonDriver/) | Minimal template — start here |
 | [OcppSimulator](examples/OcppSimulator/) | Generates fake OCPP data for testing |
 | [ModbusMeterDriver](examples/ModbusMeterDriver/) | Reads Modbus registers and sends MeterValues |
+
+### Hardware Driver Examples
+
+Production-grade reference implementations from Sprint 45, covering 6 charger vendors, 1 inverter, 1 meter, and 2 vehicle platforms.
+
+| Example | Drivers | Protocols |
+|---------|---------|-----------|
+| [ChargerDrivers](examples/ChargerDrivers/) | Wallbox, Easee, OpenEVSE, Zaptec, Keba, Alfen | REST, SignalR+REST, LAN REST, UDP, Modbus TCP |
+| [FroniusInverter](examples/FroniusInverter/) | Fronius Symo/Gen24 | LAN REST (Solar API v1) |
+| [SchneiderMeter](examples/SchneiderMeter/) | Schneider PM5100 | Modbus TCP |
+| [VehicleDrivers](examples/VehicleDrivers/) | BMW/MINI, VW/Audi/Skoda/SEAT | Cloud REST APIs |
+
+These examples use the **Hardware interfaces** (`IChargerDriver`, `IInverterDriver`, `IMeterProvider`, `IVehicleDriver`) and **Bridge classes** (`ChargerDriverBridge`, `InverterDriverBridge`, `MeterDriverBridge`) added in SDK v0.2.0. The bridges wrap hardware drivers as `DriverBase` subclasses, translating device state into OCPP MeterValues.
 
 ## Architecture
 
